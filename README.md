@@ -1,64 +1,148 @@
-# MikroTik RouterOS v7 Multi-WAN / Multi-LAN Failover Wizard
+# MikroTik Multi-WAN / Multi-LAN Failover Wizard (RouterOS v7)
 
-[![RouterOS](https://img.shields.io/badge/RouterOS-v7.19%2B-blue.svg)](https://mikrotik.com/download)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![RouterOS](https://img.shields.io/badge/RouterOS-v7.19%2B-blue?logo=mikrotik)](https://mikrotik.com/download)
+[![Architecture](https://img.shields.io/badge/Routing-FastTrack%20%2B%20RPDB-success)](#how-it-works)
+[![License](https://img.shields.io/badge/License-MIT-lightgrey)](#license)
 
-[🇺🇦 Українська версія документації](README.uk.md)
+🌐 **Read in other languages:** [Українська (README.uk.md)](README.uk.md)
 
-An interactive CLI configuration wizard for MikroTik RouterOS v7. It automates the deployment of a **Multi-WAN (2–4 ISPs)** and **Multi-LAN (1–4 isolated subnets)** architecture with Policy-Based Routing (PBR), Netwatch ICMP failover, and automatic connection tracking cleanup.
+An interactive CLI configuration wizard for **MikroTik RouterOS v7.19+** that sets up a complete, production-ready **Multi-WAN (2–4 ISPs)** and **Multi-LAN (1–4 isolated networks)** environment with automatic failover, **full FastTrack / Gigabit throughput**, pfSense-style packet loss monitoring, live RAM dashboard, visual LED alerts, and zero-window security hardening — in just a couple of minutes.
 
 ---
 
 ## ✨ Key Features
 
-* **Multi-WAN Support (2 to 4 ISPs):** Supports `DHCP`, `Static IP`, and `PPPoE` connections, including optional `802.1Q VLAN` tagging on physical interfaces (supports shared physical ports with mixed untagged/tagged WANs).
-* **Multi-LAN Isolation (1 to 4 subnets):** Creates separate bridges (`bridge-LAN1`..`4`), DHCP servers, and dedicated routing tables (`rtab-LAN1`..`4`). Inter-VLAN/Inter-LAN traffic is blocked by default at the firewall level.
-* **Per-LAN Failover Priorities:** Define custom ISP priority order independently for each LAN subnet (e.g., LAN1 uses ISP1 -> ISP2, while LAN2 uses ISP2 -> ISP1).
-* **Smart Netwatch & Connection Flushing:** Uses dedicated routing rules (`/routing rule`) to force ICMP health checks (`9.9.9.9`, `1.1.1.1`, `8.8.4.4`, `208.67.222.222`) strictly through their respective ISP gateways. Automatically flushes stale connections (`clear_conn`) on failover or failback.
-* **Dynamic DHCP Gateway Sync:** Automatically updates static/check routes if a DHCP ISP changes its dynamic gateway.
-* **Baseline Hardening:** Disables insecure services (`telnet`, `ftp`, `www`, `api`, `api-ssl`), configures stateful firewall rules, and sets NTP time synchronization (`Europe/Kyiv`).
+* **🚀 Full Gigabit Speed (FastTrack + Routing Rules):**
+  Uses RouterOS v7 Policy Routing (`/routing rule` / RPDB) instead of heavy Firewall Mangle rules. Compatible with software FastTrack and L3HW Offloading — even entry-level routers like **RB750Gr3 (hEX)** achieve **850–940 Mbps** instead of hitting a ~350 Mbps CPU bottleneck.
+* **🌐 Flexible Multi-WAN (2 to 4 ISPs):**
+  * Supports **DHCP**, **Static IP**, and **PPPoE** connections.
+  * Supports **VLAN tagging** on WAN interfaces (including shared/hybrid physical ports carrying WAN VLANs + untagged LAN traffic).
+  * Custom ISP naming (e.g., `ISP1-Kyivstar`, `ISP2-Starlink`) propagated across interfaces, DHCP clients, routes, routing rules, Netwatch, and logs.
+* **🏢 Multi-LAN with Custom ISP Priorities (1 to 4 LANs):**
+  * Each LAN gets its own bridge, DHCP server, and dedicated failover priority table (e.g., `LAN1` uses `ISP1 -> ISP2`, while `LAN2` uses `ISP2 -> ISP1`).
+  * Bitwise IPv4 validation for `/24`, `/23`, and `/22` subnets with automatic full-range DHCP pool calculation and subnet overlap protection.
+  * Strict inter-LAN isolation out of the box, while keeping an easy 1-rule path in `Firewall -> Filter` to allow shared printers or NAS devices across subnets.
+* **🔌 Interactive Ethernet Port Assignment (`ether1`–`ether24`):**
+  * Automatically skips dedicated untagged WAN ports and lets you assign remaining ports to LAN bridges (or leave specific management ports unassigned).
+  * Safe finalization order guarantees your active **Winbox / MAC-Winbox** session will never drop mid-script, regardless of which port you are connected to.
+* **📊 pfSense-Style ISP Monitoring (`dpinger` logic) & Live RAM Dashboard:**
+  * Continuous ICMP probing (`20 packets` every `10s` at `500ms` intervals = 5% loss resolution).
+  * Triggers failover on real link degradation (`>= 30%` packet loss or `> 500ms` average RTT), tuned to avoid false positives on **Starlink** and **4G/LTE** modems.
+  * **Zero Flash Wear RAM Dashboard:** Live ISP status, packet loss %, RTT, Jitter, and daily degradation counters update every 10 seconds in `System -> Scripts -> Environment` (stored purely in RAM, zero NAND/flash writes).
+* **🔄 Surgical Connection Tracking Cleanup (`clear_conn`):**
+  * When an ISP fails or recovers, only stale NAT/UDP sessions (VoIP/SIP, WireGuard, video calls) belonging to the affected LAN subnet are flushed — unaffected LANs experience zero disruption.
+* **💡 Adaptive `user-led` Visual Status Indicator:**
+  * Automatically detects if the MikroTik model features a `user-led`.
+  * Solid ON when all ISPs are healthy; blinks `N` times (`1` to `4`) corresponding to each downed ISP every 10 seconds.
+* **🛡️ Pre-WAN Zero-Window Security Hardening:**
+  * Disables insecure services (`telnet`, `ftp`, `www`, `api`, `api-ssl`), enforces strong admin password validation (8+ chars, upper/lower case, digit, special character), optionally replaces the default `admin` user, and activates `Firewall -> Input` protection **before** any WAN IP/DHCP/PPPoE interface goes live.
 
 ---
 
-## 📋 Prerequisites
+## 📋 Requirements
 
-1. **Firmware:** MikroTik RouterOS **v7.19 or higher**.
-2. **Clean State (Recommended):** Reset the router with no default configuration before running the wizard.
-
----
-
-## 🚀 Quick Start / Installation
-
-1. **Reset the router configuration** (via WinBox or Terminal):
-   * **WinBox:** `System` -> `Reset Configuration` -> check **No Default Configuration** -> click `Reset Configuration`.
-   * **Terminal:**
-     ```routeros
-     /system/reset-configuration no-defaults=yes
-     ```
-2. **Upload** `wizard_multiwan.rsc` to the router's root directory (drag & drop into WinBox `Files`).
-3. **Open a New Terminal** in WinBox and import the script:
-   ```routeros
-   /import file-name=wizard_multiwan.rsc
-   ```
-4. **Run the interactive wizard:**
-   ```routeros
-   /system/script/run script-setup
-   ```
-5. **Follow the on-screen prompts** to enter your WAN interfaces, connection types, LAN subnets, and ISP failover priorities.
-6. **Assign LAN ports:** Once the script finishes, go to `Bridge` -> `Ports` and add your physical Ethernet/SFP interfaces to the generated bridges (`bridge-LAN1`, `bridge-LAN2`, etc.).
+1. **MikroTik Router** running **RouterOS v7.19 or newer** (Long-Term or Stable channel recommended).
+2. **Winbox** (v3 or v4) for uploading the script and running the interactive terminal wizard.
+3. Recommended to run on a clean router (`No Default Configuration`), though the script includes an automated cleanup phase.
 
 ---
 
-## ⚠️ Important Notes
+## 🚀 Quick Start Guide
 
-* **Destructive Action:** Running `script-setup` wipes existing IP addresses, bridges, routes, firewall rules, DHCP settings, and resets physical interface names to defaults (`ether1`, `sfp1`, etc.) before applying the new configuration.
-* **DNS & NTP:** The wizard configures `8.8.8.8` and `1.1.1.1` as upstream DNS servers and sets the timezone to `Europe/Kyiv`. Adjust these after deployment if needed.
+> **⚠️ WARNING:** Running this wizard will **erase all existing network configurations** on the router! Back up your current settings before proceeding.
+
+### Step 1. Reset the Router to Clean State
+Reset your MikroTik without default configuration:
+* **Via Winbox:** `System` -> `Reset Configuration` -> check **`No Default Configuration`** -> click `Reset Configuration`.
+* **Via Terminal:**
+  ```routeros
+  /system/reset-configuration no-defaults=yes
+  ```
+
+### Step 2. Upload the Wizard Script
+1. Reconnect to the router via **Winbox** using its **MAC Address** (Neighbors tab).
+2. Download `wizard_multiwan_fasttrack.rsc` from this repository (if your file is named `wizard_multiwan.rsc`, adjust the import command accordingly).
+3. Drag and drop the `.rsc` file into the Winbox **Files** window.
+
+### Step 3. Import & Run the Wizard
+Open **New Terminal** in Winbox and run:
+
+```routeros
+/import file-name=wizard_multiwan_fasttrack.rsc
+/system/script/run script-setup
+```
+
+### Step 4. Follow the Interactive Prompts
+The wizard will validate every input and guide you through:
+1. **Administrator Security:** Create a new `full`-group administrator (automatically removing `admin` upon completion) or set a strong password for `admin` (entered twice for confirmation).
+2. **WAN Setup (2–4 ISPs):** Physical port (`ether1`, `sfp1`, etc.), optional VLAN ID (`2–4094`), connection type (`dhcp`, `static`, `pppoe`), and optional ISP name (e.g., `Kyivstar`, `Starlink`).
+3. **LAN Setup (1–4 LANs):** Subnet mask (`/24`, `/23`, or `/22`), gateway IP (validated as the first usable IP of the subnet), and WAN failover priority order (`Priority 1..N`).
+4. **LAN Port Mapping:** Assign available `ether1..ether24` ports to your `bridge-LANx` interfaces (with a one-click auto-assign option if you have a single LAN).
+
+Once you see `--- Configuration Applied Successfully ---`, your router is fully operational! *(If you added SFP or Wi-Fi interfaces, simply add them to the desired `bridge-LANx` in `Bridge -> Ports`.)*
 
 ---
 
-## 💬 Feedback & Support
+## 📊 Monitoring Your ISPs in Winbox
 
-If you have questions, suggestions, or encounter any issues, feel free to reach out on **Signal**: `yurapolskoy.01`
+### 1. Live RAM Dashboard (`System -> Scripts -> Environment`)
+Open **System -> Scripts -> Environment** in Winbox to view real-time health strings for all configured WANs (updated every 10 seconds with zero flash memory wear):
 
-**Authors:** Yurii Polskoi & Gemini  
-🇺🇦 *Glory to Ukraine!*
+```text
+WAN1_Status = [ISP1-Kyivstar] ONLINE | Loss: 0% (0/20) | RTT: 3.4ms | Jitter: 0.8ms | LossEvents: 0 (Max: 0%)
+WAN2_Status = [ISP2-Starlink] DEGRADED | Loss: 15% (3/20) | RTT: 48.6ms | Jitter: 19.2ms | LossEvents: 4 (Max: 20%)
+WAN3_Status = [ISP3-Backup] DOWN | Loss: 100% (20/20) | RTT: timeout | Jitter: - | LossEvents: 1 (Max: 100%)
+```
+
+### 2. Native Netwatch Metrics (`Tools -> Netwatch`)
+Open **Tools -> Netwatch**, click the column selector arrow in the top-right corner -> **Show Columns**, and enable:
+* `Loss %`
+* `RTT Avg`
+* `RTT Jitter`
+
+### 3. Hardware LED Blink Codes (`user-led`)
+If your MikroTik model has a programmable `user-led`:
+* **Solid ON:** All ISPs are online.
+* **1 blink:** `WAN1` is down.
+* **2 blinks:** `WAN2` is down.
+* **3 blinks:** `WAN3` is down.
+* **4 blinks:** `WAN4` is down.
+*(If multiple ISPs are down simultaneously, the LED plays their blink sequences one after another with a short pause in between.)*
+
+---
+
+## 🔧 Post-Setup Tips & Common Tasks
+
+### Allowing a Shared Printer or NAS Across Isolated LANs
+By default, all LAN bridges are isolated from each other by the `Isolate LANs from each other` rule in `IP -> Firewall -> Filter`, while local destinations remain in the `main` routing table.
+To grant all LANs access to a shared printer or NAS (e.g., `192.168.1.50`), add a single `accept` rule above the isolation rule:
+
+```routeros
+/ip firewall filter add chain=forward in-interface-list=LAN dst-address=192.168.1.50 \
+    action=accept comment="Allow shared printer/NAS" \
+    place-before=[find comment="Isolate LANs from each other"]
+```
+
+### Checking Active Gateway per LAN
+Open **Routing -> Tables** in Winbox. The `Comment` field next to each `rtab-LANx` table dynamically displays the currently active gateway for that specific LAN, and every failover event is recorded in **Log**.
+
+### Probe Hosts Used by Netwatch
+Each WAN monitors a dedicated high-availability public DNS IP via its own isolated routing table (`rtab-ISPx`):
+* **WAN1:** `9.9.9.9` (Quad9)
+* **WAN2:** `1.1.1.1` (Cloudflare)
+* **WAN3:** `8.8.4.4` (Google Secondary)
+* **WAN4:** `208.67.222.222` (OpenDNS)
+
+*(Client devices receive the router's LAN IP as their DNS server via DHCP, while the router itself resolves DNS via `8.8.8.8` and `1.1.1.1`.)*
+
+---
+
+## 🤝 Support & Feedback
+
+* **Author:** Yurii Polskoi (co-engineered with Gemini)
+* **Signal:** `yurapolskoy.01`
+* **Issues & Pull Requests:** Feel free to open an issue or submit a PR in [this repository](https://github.com/YuriPolskoi/mikrotik-multiwan-wizard/).
+
+---
+
+**Glory to Ukraine! 🇺🇦**
