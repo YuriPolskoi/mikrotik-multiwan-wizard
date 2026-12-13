@@ -68,7 +68,7 @@ Reset your MikroTik without default configuration:
 Open **New Terminal** in Winbox and run:
 
 ```routeros
-/import file-name=wizard_multiwan_fasttrack.rsc
+/import file-name=wizard_multiwan.rsc
 /system/script/run script-setup
 ```
 
