@@ -61,14 +61,14 @@
 
 ### Крок 2. Завантажте файл скрипта на MikroTik
 1. Підключіться до роутера через **Winbox за MAC-адресою** (вкладка `Neighbors`).
-2. Завантажте файл `wizard_multiwan_fasttrack.rsc` із цього репозиторію (якщо файл у вас збережено під назвою `wizard_multiwan.rsc`, вкажіть відповідне ім'я під час імпорту).
+2. Завантажте файл `wizard_multiwan.rsc` із цього репозиторію.
 3. Перетягніть файл `.rsc` у вікно **Files** у Winbox.
 
 ### Крок 3. Імпортуйте та запустіть майстер налаштування
 Відкрийте **New Terminal** у Winbox та виконайте команди:
 
 ```routeros
-/import file-name=wizard_multiwan_fasttrack.rsc
+/import file-name=wizard_multiwan.rsc
 /system/script/run script-setup
 ```
 
