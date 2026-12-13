@@ -61,7 +61,7 @@ Reset your MikroTik without default configuration:
 
 ### Step 2. Upload the Wizard Script
 1. Reconnect to the router via **Winbox** using its **MAC Address** (Neighbors tab).
-2. Download `wizard_multiwan_fasttrack.rsc` from this repository (if your file is named `wizard_multiwan.rsc`, adjust the import command accordingly).
+2. Download `wizard_multiwan.rsc` from this repository (if your file is named `wizard_multiwan.rsc`, adjust the import command accordingly).
 3. Drag and drop the `.rsc` file into the Winbox **Files** window.
 
 ### Step 3. Import & Run the Wizard
