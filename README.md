@@ -1,8 +1,8 @@
 # MikroTik Multi-WAN / Multi-LAN Failover Wizard (RouterOS v7)
 
 [![RouterOS](https://img.shields.io/badge/RouterOS-v7.19%2B-blue?logo=mikrotik)](https://mikrotik.com/download)
-[![Architecture](https://img.shields.io/badge/Routing-FastTrack%20%2B%20RPDB-success)](#how-it-works)
-[![License](https://img.shields.io/badge/License-MIT-lightgrey)](#license)
+[![Architecture](https://img.shields.io/badge/Routing-FastTrack%20%2B%20RPDB-success)](#key-features)
+[![License](https://img.shields.io/badge/License-MIT-lightgrey)](#support--feedback)
 
 🌐 **Read in other languages:** [Українська (README.uk.md)](README.uk.md)
 
@@ -26,9 +26,9 @@ An interactive CLI configuration wizard for **MikroTik RouterOS v7.19+** that se
   * Automatically skips dedicated untagged WAN ports and lets you assign remaining ports to LAN bridges (or leave specific management ports unassigned).
   * Safe finalization order guarantees your active **Winbox / MAC-Winbox** session will never drop mid-script, regardless of which port you are connected to.
 * **📊 pfSense-Style ISP Monitoring (`dpinger` logic) & Live RAM Dashboard:**
-  * Continuous ICMP probing (`20 packets` every `10s` at `500ms` intervals = 5% loss resolution).
+  * Continuous ICMP probing (`20 packets` every `10s` at `450ms` intervals + `1s` timeout = `9.55s` train fitting cleanly inside each `10s` window with **5% loss resolution**).
   * Triggers failover on real link degradation (`>= 30%` packet loss or `> 500ms` average RTT), tuned to avoid false positives on **Starlink** and **4G/LTE** modems.
-  * **Zero Flash Wear RAM Dashboard:** Live ISP status, packet loss %, RTT, Jitter, and daily degradation counters update every 10 seconds in `System -> Scripts -> Environment` (stored purely in RAM, zero NAND/flash writes).
+  * **Zero Flash Wear RAM Dashboard:** Driven by `System -> Scheduler` (`isp_status_dashboard`) and `isp_status_update` with proper policy permissions, live ISP status, packet loss %, RTT, Jitter, and degradation counters update every 10 seconds in `System -> Scripts -> Environment` (stored purely in RAM, zero NAND/flash writes).
 * **🔄 Surgical Connection Tracking Cleanup (`clear_conn`):**
   * When an ISP fails or recovers, only stale NAT/UDP sessions (VoIP/SIP, WireGuard, video calls) belonging to the affected LAN subnet are flushed — unaffected LANs experience zero disruption.
 * **💡 Adaptive `user-led` Visual Status Indicator:**
@@ -61,14 +61,14 @@ Reset your MikroTik without default configuration:
 
 ### Step 2. Upload the Wizard Script
 1. Reconnect to the router via **Winbox** using its **MAC Address** (Neighbors tab).
-2. Download `wizard_multiwan.rsc` from this repository.
+2. Download `wizard_multiwan_fasttrack.rsc` from this repository (if your file is named `wizard_multiwan.rsc`, adjust the import command accordingly).
 3. Drag and drop the `.rsc` file into the Winbox **Files** window.
 
 ### Step 3. Import & Run the Wizard
 Open **New Terminal** in Winbox and run:
 
 ```routeros
-/import file-name=wizard_multiwan.rsc
+/import file-name=wizard_multiwan_fasttrack.rsc
 /system/script/run script-setup
 ```
 
@@ -79,20 +79,22 @@ The wizard will validate every input and guide you through:
 3. **LAN Setup (1–4 LANs):** Subnet mask (`/24`, `/23`, or `/22`), gateway IP (validated as the first usable IP of the subnet), and WAN failover priority order (`Priority 1..N`).
 4. **LAN Port Mapping:** Assign available `ether1..ether24` ports to your `bridge-LANx` interfaces (with a one-click auto-assign option if you have a single LAN).
 
-Once you see `--- Configuration Applied Successfully ---`, your router is fully operational! *(If you added SFP or Wi-Fi interfaces, simply add them to the desired `bridge-LANx` in `Bridge -> Ports`.)*
+Once you see `--- Configuration Applied Successfully ---`, your router is fully operational! *(If you use SFP or Wi-Fi interfaces for LAN, simply add them to the desired `bridge-LANx` in `Bridge -> Ports`.)*
 
 ---
 
 ## 📊 Monitoring Your ISPs in Winbox
 
 ### 1. Live RAM Dashboard (`System -> Scripts -> Environment`)
-Open **System -> Scripts -> Environment** in Winbox to view real-time health strings for all configured WANs (updated every 10 seconds with zero flash memory wear):
+Open **System -> Scripts -> Environment** in Winbox. The scheduler task `isp_status_dashboard` runs `isp_status_update` every 10 seconds, polling live Netwatch probe metrics into RAM variables (zero flash memory wear):
 
 ```text
-WAN1_Status = [ISP1-Kyivstar] ONLINE | Loss: 0% (0/20) | RTT: 3.4ms | Jitter: 0.8ms | LossEvents: 0 (Max: 0%)
+WAN1_Status = [ISP1-Maxnet] ONLINE | Loss: 0% (0/20) | RTT: 3.4ms | Jitter: 0.8ms | LossEvents: 0 (Max: 0%)
 WAN2_Status = [ISP2-Starlink] DEGRADED | Loss: 15% (3/20) | RTT: 48.6ms | Jitter: 19.2ms | LossEvents: 4 (Max: 20%)
 WAN3_Status = [ISP3-Backup] DOWN | Loss: 100% (20/20) | RTT: timeout | Jitter: - | LossEvents: 1 (Max: 100%)
 ```
+
+*Degradation events (`>= 10%` loss), recovery to `0%`, and LAN gateway switches are also automatically recorded in **System -> Log**.*
 
 ### 2. Native Netwatch Metrics (`Tools -> Netwatch`)
 Open **Tools -> Netwatch**, click the column selector arrow in the top-right corner -> **Show Columns**, and enable:
@@ -124,7 +126,7 @@ To grant all LANs access to a shared printer or NAS (e.g., `192.168.1.50`), add 
 ```
 
 ### Checking Active Gateway per LAN
-Open **Routing -> Tables** in Winbox. The `Comment` field next to each `rtab-LANx` table dynamically displays the currently active gateway for that specific LAN, and every failover event is recorded in **Log**.
+Open **Routing -> Tables** in Winbox. The `Comment` field next to each `rtab-LANx` table dynamically displays the currently active gateway for that specific LAN.
 
 ### Probe Hosts Used by Netwatch
 Each WAN monitors a dedicated high-availability public DNS IP via its own isolated routing table (`rtab-ISPx`):
