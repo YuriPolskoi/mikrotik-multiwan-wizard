@@ -31,6 +31,7 @@
     \n# - Pre-WAN Security Hardening: Admin account/strong password & Input Firewall applied BEFORE WAN IPs go live\r\
     \n# - Custom ISP provider labels (e.g., ISP1-Kyivstar) across Interfaces, Routes, DHCP, Netwatch, Dashboard & LED\r\
     \n# - Native LAN subnet math (/24, /23, /22) with gateway & overlap validation\r\
+    \n# - High-density tuning for 200-500+ clients: RAM-scaled DNS/ARP, 1000 DNS queries/200 TCP sessions, 2h TCP Conntrack\r\
     \n# - Interactive LAN Ethernet port assignment (ether1..ether24) with disconnect-safe finalization\r\
     \n# - Continuous pfSense-style ICMP loss/RTT monitoring (20x450ms in 10s window) + Scheduler-powered Live RAM Dashboard\r\
     \n# - Smart Fail-Open / Last-Resort Route Manager: never disables the last degraded WAN (<100% loss) or drops active sessions\r\
@@ -791,8 +792,30 @@
     \n    /routing rule add disabled=no action=lookup src-address=\$cidr table=(\"rtab-LAN\" . \$l) comment=(\"Policy route for LAN\" . \$l)\r\
     \n}\r\
     \n\r\
-    \n:put \"[6/11] Configuring DHCP Servers for LANs...\"\r\
-    \n/ip dns set allow-remote-requests=yes servers=8.8.8.8,1.1.1.1\r\
+    \n:put \"[6/11] Configuring High-Density DNS & DHCP Servers (200-500+ clients)...\"\r\
+    \n# Scale DNS cache & ARP neighbor table dynamically based on router RAM\r\
+    \n:local totalRam [:tonum [/system resource get total-memory]]\r\
+    \n:local dnsCache \"16384KiB\"\r\
+    \n:local maxNeigh 8192\r\
+    \n:if ([:typeof \$totalRam] = \"num\") do={\r\
+    \n    :if (\$totalRam >= 500000000) do={\r\
+    \n        :set dnsCache \"32768KiB\"\r\
+    \n        :set maxNeigh 16384\r\
+    \n    } else={\r\
+    \n        :if (\$totalRam < 200000000) do={\r\
+    \n            :set dnsCache \"8192KiB\"\r\
+    \n            :set maxNeigh 4096\r\
+    \n        }\r\
+    \n    }\r\
+    \n}\r\
+    \n\r\
+    \n# Upstream DNS servers intentionally avoid Netwatch probe hosts (9.9.9.9, 1.1.1.1, 8.8.4.4, 208.67.222.222)\r\
+    \n# so all DNS resolvers route via main table and fail over cleanly across all WANs.\r\
+    \n/ip dns set allow-remote-requests=yes servers=8.8.8.8,1.0.0.1,208.67.220.220 \\\r\
+    \n    cache-size=\$dnsCache cache-max-ttl=1d \\\r\
+    \n    max-concurrent-queries=1000 max-concurrent-tcp-sessions=200 \\\r\
+    \n    query-server-timeout=1s query-total-timeout=5s\r\
+    \n:put \"   -> DNS tuned: cache-size=\$dnsCache, max-queries=1000, max-tcp-sessions=200\"\r\
     \n\r\
     \n:for i from=1 to=\$lanCount do={\r\
     \n    :local lanIp (\$UserConfig->(\"lan\" . \$i . \"_ip\"))\r\
@@ -801,14 +824,21 @@
     \n    :local bridgeName (\"bridge-LAN\" . \$i)\r\
     \n    :local poolName (\"pool-LAN\" . \$i)\r\
     \n\r\
-    \n    :put \"   -> Creating DHCP for \$bridgeName (Subnet: \$networkAddr, Range: \$poolRange)\"\r\
+    \n    :put \"   -> Creating DHCP for \$bridgeName (Subnet: \$networkAddr, Range: \$poolRange, Lease: 4h)\"\r\
     \n\r\
     \n    /ip pool add name=\$poolName ranges=\$poolRange\r\
-    \n    /ip dhcp-server add address-pool=\$poolName interface=\$bridgeName name=(\"dhcp-LAN\" . \$i) disabled=no\r\
+    \n    /ip dhcp-server add address-pool=\$poolName interface=\$bridgeName name=(\"dhcp-LAN\" . \$i) lease-time=4h authoritative=yes disabled=no\r\
     \n    /ip dhcp-server network add address=\$networkAddr gateway=\$lanIp dns-server=\$lanIp comment=(\"Network for LAN\" . \$i)\r\
     \n}\r\
     \n\r\
-    \n:put \"[7/11] Forward Firewall (with FastTrack) & NAT...\"\r\
+    \n:put \"[7/11] High-Density Conntrack, ARP, Forward Firewall (with FastTrack) & NAT...\"\r\
+    \n# Optimize ARP table & Conntrack timeouts for 200-500 NAT clients (RFC 5382 2h TCP timeout prevents 24h zombie sessions)\r\
+    \n:do { /ip settings set max-neighbor-entries=\$maxNeigh arp-timeout=5m allow-fast-path=yes } on-error={}\r\
+    \n:do {\r\
+    \n    /ip firewall connection tracking set tcp-established-timeout=2h \\\r\
+    \n        udp-timeout=20s udp-stream-timeout=2m\r\
+    \n} on-error={}\r\
+    \n\r\
     \n:for i from=1 to=\$lanCount do={\r\
     \n    /ip firewall address-list add address=(\$UserConfig->(\"lan\" . \$i . \"_cidr\")) list=lan_subnets comment=(\"Subnet LAN\" . \$i)\r\
     \n}\r\
