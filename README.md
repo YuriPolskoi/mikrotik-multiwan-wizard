@@ -2,11 +2,12 @@
 
 [![RouterOS](https://img.shields.io/badge/RouterOS-v7.19%2B-blue?logo=mikrotik)](https://mikrotik.com/download)
 [![Architecture](https://img.shields.io/badge/Routing-FastTrack%20%2B%20RPDB-success)](#key-features)
+[![Scale](https://img.shields.io/badge/Scale-200--500%2B%20Clients-orange)](#high-density-network-tuning-200500-clients)
 [![License](https://img.shields.io/badge/License-MIT-lightgrey)](#support--feedback)
 
 🌐 **Read in other languages:** [Українська (README.uk.md)](README.uk.md)
 
-An interactive CLI configuration wizard for **MikroTik RouterOS v7.19+** that sets up a complete, production-ready **Multi-WAN (2–4 ISPs)** and **Multi-LAN (1–4 isolated networks)** environment with automatic failover, **Fail-Open / Last-Resort protection**, **full FastTrack / Gigabit throughput**, pfSense-style packet loss monitoring, live RAM dashboard, zero-log-spam visual LED alerts, and zero-window security hardening — in just a couple of minutes.
+An interactive CLI configuration wizard for **MikroTik RouterOS v7.19+** that sets up a complete, production-ready **Multi-WAN (2–4 ISPs)** and **Multi-LAN (1–4 isolated networks)** environment engineered for **200–500+ concurrent clients** with automatic failover, **Fail-Open / Last-Resort protection**, **full FastTrack / Gigabit throughput**, pfSense-style packet loss monitoring, live RAM dashboard, zero-log-spam visual LED alerts, and zero-window security hardening — in just a couple of minutes.
 
 ---
 
@@ -26,8 +27,11 @@ An interactive CLI configuration wizard for **MikroTik RouterOS v7.19+** that se
     3. *Total blackout (`100%` loss on all WANs):* Keeps all routes enabled in standard priority order for instant zero-delay recovery the millisecond any link comes back online.
 * **🏢 Multi-LAN with Custom ISP Priorities (1 to 4 LANs):**
   * Each LAN gets its own bridge, DHCP server, and dedicated failover priority table (e.g., `LAN1` uses `ISP1 -> ISP2`, while `LAN2` uses `ISP2 -> ISP1`).
-  * Bitwise IPv4 validation for `/24`, `/23`, and `/22` subnets with automatic full-range DHCP pool calculation and subnet overlap protection.
+  * Bitwise IPv4 validation for `/24`, `/23`, and `/22` subnets (up to 1022 hosts per LAN) with automatic full-range DHCP pool calculation and subnet overlap protection.
   * Strict inter-LAN isolation out of the box, while keeping an easy 1-rule path in `Firewall -> Filter` to allow shared printers or NAS devices across subnets.
+* **⚡ High-Density Tuning for 200–500+ Clients:**
+  * **RAM-Adaptive DNS Engine:** Raised concurrency limits (`1000` UDP queries / `200` TCP sessions to prevent `SYN flooding on tcp port 53` warnings during WAN failovers), auto-sized DNS cache (`8–32 MiB` based on router RAM), faster upstream failover (`1s` / `5s`), and non-overlapping Anycast DNS resolvers (`8.8.8.8`, `1.0.0.1`, `208.67.220.220`) completely decoupled from Netwatch probe routes.
+  * **Conntrack, ARP & DHCP Optimization:** RFC 5382 NAT timeouts (`tcp-established=2h`, `udp=20s/2m`) prevent dead session exhaustion, enlarged neighbor table (`4096–16384` entries with `5m` ARP timeout) cuts broadcast noise in `/22` Wi-Fi segments, and `4h` authoritative DHCP leases balance low broadcast overhead with rapid guest IP recycling.
 * **🔌 Interactive Ethernet Port Assignment (`ether1`–`ether24`):**
   * Automatically skips dedicated untagged WAN ports and lets you assign remaining ports to LAN bridges (or leave specific management ports unassigned).
   * Safe finalization order guarantees your active **Winbox / MAC-Winbox** session will never drop mid-script, regardless of which port you are connected to.
@@ -125,6 +129,22 @@ If your MikroTik model has a programmable `user-led` (`USR` indicator):
 
 ---
 
+## ⚡ High-Density Network Tuning (200–500+ Clients)
+
+Default RouterOS settings are tailored for small home networks and quickly bottleneck under `/23` or `/22` office/campus loads. The wizard automatically applies enterprise-grade parameters scaled to your router's available RAM:
+
+| Subsystem | RouterOS Default | Wizard Setting | Purpose |
+| :--- | :--- | :--- | :--- |
+| **DNS Concurrent Queries** | `100` | **`1000`** | Prevents DNS drops during simultaneous client reconnects or WAN failovers. |
+| **DNS TCP Sessions** | `20` | **`200`** | Eliminates `possible SYN flooding on tcp port 53` kernel backlog overflows when clients fall back to TCP DNS. |
+| **DNS Cache Size** | `2048KiB` | **`8192KiB` – `32768KiB`** *(auto by RAM)* | `16 MiB` on 256 MB RAM models (e.g., RB750Gr3) and `32 MiB` on 512+ MB models (RB5009/CCR) with `cache-max-ttl=1d`. |
+| **DNS Timeouts & Upstreams** | `2s` / `10s` | **`1s` / `5s`** (`8.8.8.8`, `1.0.0.1`, `208.67.220.220`) | Fast resolver failover using 3 independent Anycast IPs that never collide with pinned Netwatch probe hosts. |
+| **Conntrack Timeouts** | `tcp-established=1d`, `udp=30s/3m` | **`tcp-established=2h`**, **`udp=20s/2m`** | RFC 5382 compliant; reclaims stale mobile/laptop NAT sessions 12x faster, keeping RAM free and `clear_conn` instant. |
+| **ARP / Neighbor Table** | `arp-timeout=30s` | **`arp-timeout=5m`**, `max-entries=4096..16384` | Cuts ARP broadcast traffic 10x across large `/22` bridged and Wi-Fi networks while preventing neighbor table overflow. |
+| **DHCP Server** | `lease-time=10m` | **`lease-time=4h`**, `authoritative=yes` | Reduces DHCP renewal chatter 24x compared to clean-config defaults while recycling guest IPs several times a day. |
+
+---
+
 ## 🔧 Post-Setup Tips & Common Tasks
 
 ### Allowing a Shared Printer or NAS Across Isolated LANs
@@ -143,11 +163,11 @@ Open **Routing -> Tables** in Winbox. The `Comment` field next to each `rtab-LAN
 ### Probe Hosts Used by Netwatch
 Each WAN monitors a dedicated high-availability public DNS IP via its own isolated routing table (`rtab-ISPx`):
 * **WAN1:** `9.9.9.9` (Quad9)
-* **WAN2:** `1.1.1.1` (Cloudflare)
+* **WAN2:** `1.1.1.1` (Cloudflare Primary)
 * **WAN3:** `8.8.4.4` (Google Secondary)
-* **WAN4:** `208.67.222.222` (OpenDNS)
+* **WAN4:** `208.67.222.222` (OpenDNS Primary)
 
-*(Client devices receive the router's LAN IP as their DNS server via DHCP, while the router itself resolves DNS via `8.8.8.8` and `1.1.1.1`.)*
+*(Client devices receive the router's LAN IP as their DNS server via DHCP, while the router itself resolves DNS via non-overlapping Anycast servers `8.8.8.8`, `1.0.0.1`, and `208.67.220.220` so system DNS remains reachable regardless of which WAN is down.)*
 
 ---
 
