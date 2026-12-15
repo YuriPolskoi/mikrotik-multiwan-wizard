@@ -6,7 +6,7 @@
 
 🌐 **Read in other languages:** [Українська (README.uk.md)](README.uk.md)
 
-An interactive CLI configuration wizard for **MikroTik RouterOS v7.19+** that sets up a complete, production-ready **Multi-WAN (2–4 ISPs)** and **Multi-LAN (1–4 isolated networks)** environment with automatic failover, **full FastTrack / Gigabit throughput**, pfSense-style packet loss monitoring, live RAM dashboard, visual LED alerts, and zero-window security hardening — in just a couple of minutes.
+An interactive CLI configuration wizard for **MikroTik RouterOS v7.19+** that sets up a complete, production-ready **Multi-WAN (2–4 ISPs)** and **Multi-LAN (1–4 isolated networks)** environment with automatic failover, **Fail-Open / Last-Resort protection**, **full FastTrack / Gigabit throughput**, pfSense-style packet loss monitoring, live RAM dashboard, zero-log-spam visual LED alerts, and zero-window security hardening — in just a couple of minutes.
 
 ---
 
@@ -15,9 +15,15 @@ An interactive CLI configuration wizard for **MikroTik RouterOS v7.19+** that se
 * **🚀 Full Gigabit Speed (FastTrack + Routing Rules):**
   Uses RouterOS v7 Policy Routing (`/routing rule` / RPDB) instead of heavy Firewall Mangle rules. Compatible with software FastTrack and L3HW Offloading — even entry-level routers like **RB750Gr3 (hEX)** achieve **850–940 Mbps** instead of hitting a ~350 Mbps CPU bottleneck.
 * **🌐 Flexible Multi-WAN (2 to 4 ISPs):**
-  * Supports **DHCP**, **Static IP**, and **PPPoE** connections.
+  * Supports **DHCP**, **Static IP**, and **PPPoE** connections (with safe DHCP lease handling that preserves valid gateway routes during link flaps).
   * Supports **VLAN tagging** on WAN interfaces (including shared/hybrid physical ports carrying WAN VLANs + untagged LAN traffic).
-  * Custom ISP naming (e.g., `ISP1-Kyivstar`, `ISP2-Starlink`) propagated across interfaces, DHCP clients, routes, routing rules, Netwatch, and logs.
+  * Custom ISP naming (e.g., `ISP1-Maxnet`, `ISP2-Starlink`) propagated across interfaces, DHCP clients, routes, routing rules, Netwatch, and logs.
+* **🛟 Smart Fail-Open / Last-Resort Route Protection:**
+  * Prevents total connectivity blackouts when only one degraded ISP remains (e.g., **Starlink** experiencing temporary 35% packet loss while primary fiber ISPs are down).
+  * **3-Tier Central Route Sync:**
+    1. *Healthy ISPs available:* Only healthy (`up`) routes stay enabled; degraded/dead routes are disabled.
+    2. *All ISPs exceed loss threshold, but at least one still passes traffic (`loss < 100%`):* Keeps the surviving degraded ISP active (`LAST-RESORT` status) without dropping active user sessions, while keeping `100%`-loss links disabled.
+    3. *Total blackout (`100%` loss on all WANs):* Keeps all routes enabled in standard priority order for instant zero-delay recovery the millisecond any link comes back online.
 * **🏢 Multi-LAN with Custom ISP Priorities (1 to 4 LANs):**
   * Each LAN gets its own bridge, DHCP server, and dedicated failover priority table (e.g., `LAN1` uses `ISP1 -> ISP2`, while `LAN2` uses `ISP2 -> ISP1`).
   * Bitwise IPv4 validation for `/24`, `/23`, and `/22` subnets with automatic full-range DHCP pool calculation and subnet overlap protection.
@@ -28,12 +34,12 @@ An interactive CLI configuration wizard for **MikroTik RouterOS v7.19+** that se
 * **📊 pfSense-Style ISP Monitoring (`dpinger` logic) & Live RAM Dashboard:**
   * Continuous ICMP probing (`20 packets` every `10s` at `450ms` intervals + `1s` timeout = `9.55s` train fitting cleanly inside each `10s` window with **5% loss resolution**).
   * Triggers failover on real link degradation (`>= 30%` packet loss or `> 500ms` average RTT), tuned to avoid false positives on **Starlink** and **4G/LTE** modems.
-  * **Zero Flash Wear RAM Dashboard:** Driven by `System -> Scheduler` (`isp_status_dashboard`) and `isp_status_update` with proper policy permissions, live ISP status, packet loss %, RTT, Jitter, and degradation counters update every 10 seconds in `System -> Scripts -> Environment` (stored purely in RAM, zero NAND/flash writes).
+  * **Zero Flash Wear RAM Dashboard:** Driven by `System -> Scheduler` (`isp_status_dashboard`) and `isp_status_update`, live ISP status (`ONLINE`, `DEGRADED`, `LAST-RESORT`, `DOWN`), packet loss %, RTT, Jitter, and degradation counters update every 10 seconds in `System -> Scripts -> Environment` (stored purely in RAM, zero NAND/flash writes).
 * **🔄 Surgical Connection Tracking Cleanup (`clear_conn`):**
-  * When an ISP fails or recovers, only stale NAT/UDP sessions (VoIP/SIP, WireGuard, video calls) belonging to the affected LAN subnet are flushed — unaffected LANs experience zero disruption.
-* **💡 Adaptive `user-led` Visual Status Indicator:**
+  * When an ISP fails or recovers and a LAN's active gateway actually changes, only stale NAT/UDP sessions (VoIP/SIP, WireGuard, video calls) belonging to that specific LAN subnet are flushed — unaffected LANs experience zero disruption.
+* **💡 Zero-Spam Hardware `user-led` Indicator (`/blink`):**
   * Automatically detects if the MikroTik model features a `user-led`.
-  * Solid ON when all ISPs are healthy; blinks `N` times (`1` to `4`) corresponding to each downed ISP every 10 seconds.
+  * Solid ON when all ISPs are healthy; uses the runtime hardware `/blink` command to blink `N` times (`1` to `4`) for each downed ISP every 10 seconds — **zero `system,info` log spam and zero NAND/flash configuration writes**.
 * **🛡️ Pre-WAN Zero-Window Security Hardening:**
   * Disables insecure services (`telnet`, `ftp`, `www`, `api`, `api-ssl`), enforces strong admin password validation (8+ chars, upper/lower case, digit, special character), optionally replaces the default `admin` user, and activates `Firewall -> Input` protection **before** any WAN IP/DHCP/PPPoE interface goes live.
 
@@ -75,7 +81,7 @@ Open **New Terminal** in Winbox and run:
 ### Step 4. Follow the Interactive Prompts
 The wizard will validate every input and guide you through:
 1. **Administrator Security:** Create a new `full`-group administrator (automatically removing `admin` upon completion) or set a strong password for `admin` (entered twice for confirmation).
-2. **WAN Setup (2–4 ISPs):** Physical port (`ether1`, `sfp1`, etc.), optional VLAN ID (`2–4094`), connection type (`dhcp`, `static`, `pppoe`), and optional ISP name (e.g., `Kyivstar`, `Starlink`).
+2. **WAN Setup (2–4 ISPs):** Physical port (`ether1`, `sfp1`, etc.), optional VLAN ID (`2–4094`), connection type (`dhcp`, `static`, `pppoe`), and optional ISP name (e.g., `Maxnet`, `Starlink`).
 3. **LAN Setup (1–4 LANs):** Subnet mask (`/24`, `/23`, or `/22`), gateway IP (validated as the first usable IP of the subnet), and WAN failover priority order (`Priority 1..N`).
 4. **LAN Port Mapping:** Assign available `ether1..ether24` ports to your `bridge-LANx` interfaces (with a one-click auto-assign option if you have a single LAN).
 
@@ -86,15 +92,21 @@ Once you see `--- Configuration Applied Successfully ---`, your router is fully 
 ## 📊 Monitoring Your ISPs in Winbox
 
 ### 1. Live RAM Dashboard (`System -> Scripts -> Environment`)
-Open **System -> Scripts -> Environment** in Winbox. The scheduler task `isp_status_dashboard` runs `isp_status_update` every 10 seconds, polling live Netwatch probe metrics into RAM variables (zero flash memory wear):
+Open **System -> Scripts -> Environment** in Winbox. The scheduler task `isp_status_dashboard` runs `isp_status_update` every 10 seconds, polling live Netwatch probe metrics into RAM variables (zero flash memory wear) and acting as a route state watchdog:
 
 ```text
-WAN1_Status = [ISP1-Maxnet] ONLINE | Loss: 0% (0/20) | RTT: 3.4ms | Jitter: 0.8ms | LossEvents: 0 (Max: 0%)
-WAN2_Status = [ISP2-Starlink] DEGRADED | Loss: 15% (3/20) | RTT: 48.6ms | Jitter: 19.2ms | LossEvents: 4 (Max: 20%)
-WAN3_Status = [ISP3-Backup] DOWN | Loss: 100% (20/20) | RTT: timeout | Jitter: - | LossEvents: 1 (Max: 100%)
+WAN1_Status = [ISP1-Maxnet] DOWN | Loss: 100% (20/20) | RTT: timeout | Jitter: - | LossEvents: 12 (Max: 100%)
+WAN2_Status = [ISP2-Starlink] LAST-RESORT | Loss: 35% (7/20) | RTT: 62.4ms | Jitter: 24.1ms | LossEvents: 5 (Max: 40%)
+WAN3_Status = [ISP3-Backup] DOWN | Loss: 100% (20/20) | RTT: timeout | Jitter: - | LossEvents: 8 (Max: 100%)
 ```
 
-*Degradation events (`>= 10%` loss), recovery to `0%`, and LAN gateway switches are also automatically recorded in **System -> Log**.*
+*Status indicators:*
+* **`ONLINE`** — Link is healthy (`0%` packet loss).
+* **`DEGRADED`** — Minor packet loss detected (`5%–25%`), link is still within acceptable thresholds (`< 30%`).
+* **`LAST-RESORT`** — Link exceeded the `30%` loss or `500ms` RTT threshold, but is kept active via **Fail-Open** logic because no healthier ISP is currently available.
+* **`DOWN`** — Link has failed and traffic has been rerouted to a healthier ISP.
+
+*Degradation events (`>= 10%` loss), recovery to `0%`, Fail-Open activations, and LAN gateway switches are automatically recorded in **System -> Log**.*
 
 ### 2. Native Netwatch Metrics (`Tools -> Netwatch`)
 Open **Tools -> Netwatch**, click the column selector arrow in the top-right corner -> **Show Columns**, and enable:
@@ -102,14 +114,14 @@ Open **Tools -> Netwatch**, click the column selector arrow in the top-right cor
 * `RTT Avg`
 * `RTT Jitter`
 
-### 3. Hardware LED Blink Codes (`user-led`)
-If your MikroTik model has a programmable `user-led`:
+### 3. Hardware LED Blink Codes (`user-led` via `/blink`)
+If your MikroTik model has a programmable `user-led` (`USR` indicator):
 * **Solid ON:** All ISPs are online.
 * **1 blink:** `WAN1` is down.
 * **2 blinks:** `WAN2` is down.
 * **3 blinks:** `WAN3` is down.
 * **4 blinks:** `WAN4` is down.
-*(If multiple ISPs are down simultaneously, the LED plays their blink sequences one after another with a short pause in between.)*
+*(Uses the hardware runtime `/blink` command so periodic blinking produces **zero log entries** and **zero flash writes**. If multiple ISPs are down simultaneously, the LED plays their blink sequences one after another with a short pause in between.)*
 
 ---
 
