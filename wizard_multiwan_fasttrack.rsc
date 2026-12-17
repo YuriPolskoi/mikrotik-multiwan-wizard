@@ -394,54 +394,54 @@
 }\n\
 }"
 /system script add dont-require-permissions=no name=isp_beep_check owner=admin policy=read,write,policy,test source=":if ([:len [/system/script/job/find where script=\"isp_beep_check\"]] <= 1) do={\n\
- :global IspStats\n\
- :if ([:typeof \$IspStats] != \"array\") do={ :set IspStats [:toarray \"\"] }\n\
- :local todoWan [:toarray \"\"]\n\
- :local todoDir [:toarray \"\"]\n\
- :local todoCnt 0\n\
- :for w from=1 to=4 do={\n\
-  :local nw [/tool netwatch find where (comment=(\"ISP\" . \$w) or comment~(\"^ISP\" . \$w . \"-\"))]\n\
-  :if ([:len \$nw] > 0) do={\n\
-   :local curSt [:tostr [/tool netwatch get (\$nw->0) status]]\n\
-   :if (\$curSt = \"up\" || \$curSt = \"down\") do={\n\
-    :local bKey (\"beepSt\" . \$w)\n\
-    :local prevSt [:tostr (\$IspStats->\$bKey)]\n\
-    :if ([:len \$prevSt] = 0) do={\n\
-     :set (\$IspStats->\$bKey) \$curSt\n\
-    } else={\n\
-     :if (\$prevSt != \$curSt) do={\n\
-      :set (\$IspStats->\$bKey) \$curSt\n\
-      :set (\$todoWan->\$todoCnt) \$w\n\
-      :set (\$todoDir->\$todoCnt) \$curSt\n\
-      :set todoCnt (\$todoCnt + 1)\n\
-     }\n\
-    }\n\
-   }\n\
-  }\n\
- }\n\
- :if (\$todoCnt > 0) do={\n\
-  :for idx from=0 to=(\$todoCnt - 1) do={\n\
-   :if (\$idx > 0) do={ :delay 800ms }\n\
-   :local wNum (\$todoWan->\$idx)\n\
-   :local dir (\$todoDir->\$idx)\n\
-   :if (\$dir = \"down\") do={\n\
-    :do {\n\
-     :beep frequency=1320 length=120ms; :delay 150ms\n\
-     :beep frequency=1046 length=120ms; :delay 150ms\n\
-     :beep frequency=784 length=140ms; :delay 700ms\n\
-     :for b from=1 to=\$wNum do={ :beep frequency=660 length=350ms; :delay 500ms }\n\
-    } on-error={}\n\
-   }\n\
-   :if (\$dir = \"up\") do={\n\
-    :do {\n\
-     :beep frequency=784 length=120ms; :delay 150ms\n\
-     :beep frequency=1046 length=120ms; :delay 150ms\n\
-     :beep frequency=1320 length=140ms; :delay 700ms\n\
-     :for b from=1 to=\$wNum do={ :beep frequency=1568 length=350ms; :delay 500ms }\n\
-    } on-error={}\n\
-   }\n\
-  }\n\
- }\n\
+:global IspStats\n\
+:if ([:typeof \$IspStats] != \"array\") do={ :set IspStats [:toarray \"\"] }\n\
+:local todoWan [:toarray \"\"]\n\
+:local todoDir [:toarray \"\"]\n\
+:local todoCnt 0\n\
+:for w from=1 to=4 do={\n\
+:local nw [/tool netwatch find where (comment=(\"ISP\" . \$w) or comment~(\"^ISP\" . \$w . \"-\"))]\n\
+:if ([:len \$nw] > 0) do={\n\
+:local curSt [:tostr [/tool netwatch get (\$nw->0) status]]\n\
+:if (\$curSt = \"up\" || \$curSt = \"down\") do={\n\
+:local bKey (\"beepSt\" . \$w)\n\
+:local prevSt [:tostr (\$IspStats->\$bKey)]\n\
+:if ([:len \$prevSt] = 0) do={\n\
+:set (\$IspStats->\$bKey) \$curSt\n\
+} else={\n\
+:if (\$prevSt != \$curSt) do={\n\
+:set (\$IspStats->\$bKey) \$curSt\n\
+:set (\$todoWan->\$todoCnt) \$w\n\
+:set (\$todoDir->\$todoCnt) \$curSt\n\
+:set todoCnt (\$todoCnt + 1)\n\
+}\n\
+}\n\
+}\n\
+}\n\
+}\n\
+:if (\$todoCnt > 0) do={\n\
+:for idx from=0 to=(\$todoCnt - 1) do={\n\
+:if (\$idx > 0) do={ :delay 800ms }\n\
+:local wNum (\$todoWan->\$idx)\n\
+:local dir (\$todoDir->\$idx)\n\
+:if (\$dir = \"down\") do={\n\
+:do {\n\
+:beep frequency=1320 length=120ms; :delay 150ms\n\
+:beep frequency=1046 length=120ms; :delay 150ms\n\
+:beep frequency=784 length=140ms; :delay 700ms\n\
+:for b from=1 to=\$wNum do={ :beep frequency=660 length=350ms; :delay 500ms }\n\
+} on-error={}\n\
+}\n\
+:if (\$dir = \"up\") do={\n\
+:do {\n\
+:beep frequency=784 length=120ms; :delay 150ms\n\
+:beep frequency=1046 length=120ms; :delay 150ms\n\
+:beep frequency=1320 length=140ms; :delay 700ms\n\
+:for b from=1 to=\$wNum do={ :beep frequency=1568 length=350ms; :delay 500ms }\n\
+} on-error={}\n\
+}\n\
+}\n\
+}\n\
 }"
 /system script add dont-require-permissions=no name=script-setup owner=admin policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon source=":put \"\\n-----------------------------------------------------------------------------------------------\"\n\
 :put \"-------------------------------- Starting Configuration Wizard --------------------------------\"\n\
@@ -455,26 +455,24 @@
 {\n\
 :local osVer [/system resource get version]\n\
 :local dot1 [:find \$osVer \".\"]\n\
-:local dot2 [:find \$osVer \".\" (\$dot1 + 1)]\n\
-:local space [:find \$osVer \" \" (\$dot1 + 1)]\n\
-:local endOfMinor\n\
-:if ([:len \$dot2] > 0) do={\n\
-:set endOfMinor \$dot2\n\
-} else={\n\
-:if ([:len \$space] > 0) do={\n\
-:set endOfMinor \$space\n\
-} else={\n\
-:set endOfMinor [:len \$osVer]\n\
-}\n\
-}\n\
-:if ([:len \$dot2] > 0 && [:len \$space] > 0 && \$space < \$dot2) do={\n\
-:set endOfMinor \$space\n\
-}\n\
 :local major [:tonum [:pick \$osVer 0 \$dot1]]\n\
-:local minor [:tonum [:pick \$osVer (\$dot1 + 1) \$endOfMinor]]\n\
-:if (\$major < 7 || (\$major = 7 && \$minor < 19)) do={\n\
-:put \"Please update your router to the latest long term or stable RouterOS v7 firmware.\"\n\
-:error \"!!!Update required!!! Current version \$osVer is below 7.19!\"\n\
+:local minorStr \"\"\n\
+:local pos (\$dot1 + 1)\n\
+:local verLen [:len \$osVer]\n\
+:local readDigits true\n\
+:while (\$pos < \$verLen && \$readDigits) do={\n\
+ :local ch [:pick \$osVer \$pos (\$pos + 1)]\n\
+ :if ([:typeof [:find \"0123456789\" \$ch]] = \"num\") do={\n\
+  :set minorStr (\$minorStr . \$ch)\n\
+  :set pos (\$pos + 1)\n\
+ } else={\n\
+  :set readDigits false\n\
+ }\n\
+}\n\
+:local minor [:tonum \$minorStr]\n\
+:if ([:typeof \$major] != \"num\" || [:typeof \$minor] != \"num\" || \$major < 7 || (\$major = 7 && \$minor < 19)) do={\n\
+ :put \"Please update your router to the latest long term or stable RouterOS v7 firmware.\"\n\
+ :error \"!!!Update required!!! Current version \$osVer is below 7.19!\"\n\
 }\n\
 }\n\
 :local UserConfig [:toarray \"\"]\n\
@@ -1352,19 +1350,18 @@ on-event=\"/system script run isp_led_check\"\n\
 :local beepDis \"yes\"\n\
 :if (\$enableBeeper = \"yes\") do={ :set beepDis \"no\" }\n\
 /system scheduler add name=\"isp_beep_monitor\" interval=5s start-time=startup policy=read,write,policy,test \\\n\
- disabled=\$beepDis comment=\"Audible WAN Down/Up beeper alerts (Disable/Enable here anytime to mute/unmute)\" \\\n\
- on-event=\"/system script run isp_beep_check\"\n\
+disabled=\$beepDis comment=\"Audible WAN Down/Up beeper alerts (Disable/Enable here anytime to mute/unmute)\" \\\n\
+on-event=\"/system script run isp_beep_check\"\n\
 :if (\$enableBeeper = \"yes\") do={\n\
- :put \"   -> Audible WAN beeper alerts enabled! Scheduler 'isp_beep_monitor' (every 5s) active.\"\n\
+:put \"   -> Audible WAN beeper alerts enabled! Scheduler 'isp_beep_monitor' (every 5s) active.\"\n\
 } else={\n\
- :put \"   -> Audible WAN beeper alerts disabled (scheduler 'isp_beep_monitor' created in disabled state).\"\n\
+:put \"   -> Audible WAN beeper alerts disabled (scheduler 'isp_beep_monitor' created in disabled state).\"\n\
 }\n\
 /system clock set time-zone-name=Europe/Kyiv\n\
 /system ntp client set enabled=yes\n\
 :do {\n\
-/system ntp client servers add address=0.pool.ntp.org\n\
-/system ntp client servers add address=1.pool.ntp.org\n\
-/system ntp client servers add address=2.pool.ntp.org\n\
+/system ntp client servers add address=162.159.200.1\n\
+/system ntp client servers add address=109.110.82.19\n\
 } on-error={}\n\
 :do {/ip neighbor discovery-settings set discover-interface-list=!WAN} on-error={}\n\
 :put \"[11/12] Configuring Tools -> Graphing (RAM-only Monitoring)...\"\n\
@@ -1415,7 +1412,7 @@ on-event=\"/system script run isp_led_check\"\n\
 :if ([:len [/interface find where name=\$pName]] > 0) do={\n\
 :set finalCmd (\$finalCmd . \" :do { /interface bridge port add bridge=\\\"bridge-LAN\" . \$targetLan . \"\\\" interface=\\\"\" . \$pName . \"\\\" comment=\\\"LAN\" . \$targetLan . \"\\\" } on-error={};\")\n\
 :if ([/interface get [find name=\$pName] comment] = \"\") do={\n\
- :set finalCmd (\$finalCmd . \" :do { /interface set [find name=\\\"\" . \$pName . \"\\\"] comment=\\\"LAN\" . \$targetLan . \"\\\" } on-error={};\")\n\
+:set finalCmd (\$finalCmd . \" :do { /interface set [find name=\\\"\" . \$pName . \"\\\"] comment=\\\"LAN\" . \$targetLan . \"\\\" } on-error={};\")\n\
 }\n\
 }\n\
 }\n\
