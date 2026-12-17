@@ -1362,8 +1362,9 @@ on-event=\"/system script run isp_led_check\"\n\
 /system clock set time-zone-name=Europe/Kyiv\n\
 /system ntp client set enabled=yes\n\
 :do {\n\
-/system ntp client servers add address=162.159.200.1\n\
-/system ntp client servers add address=109.110.82.19\n\
+/system ntp client servers add address=0.pool.ntp.org\n\
+/system ntp client servers add address=1.pool.ntp.org\n\
+/system ntp client servers add address=2.pool.ntp.org\n\
 } on-error={}\n\
 :do {/ip neighbor discovery-settings set discover-interface-list=!WAN} on-error={}\n\
 :put \"[11/12] Configuring Tools -> Graphing (RAM-only Monitoring)...\"\n\
