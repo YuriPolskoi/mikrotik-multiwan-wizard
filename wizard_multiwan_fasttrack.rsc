@@ -461,19 +461,74 @@
 :local verLen [:len \$osVer]\n\
 :local readDigits true\n\
 :while (\$pos < \$verLen && \$readDigits) do={\n\
- :local ch [:pick \$osVer \$pos (\$pos + 1)]\n\
- :if ([:typeof [:find \"0123456789\" \$ch]] = \"num\") do={\n\
-  :set minorStr (\$minorStr . \$ch)\n\
-  :set pos (\$pos + 1)\n\
- } else={\n\
-  :set readDigits false\n\
- }\n\
+:local ch [:pick \$osVer \$pos (\$pos + 1)]\n\
+:if ([:typeof [:find \"0123456789\" \$ch]] = \"num\") do={\n\
+:set minorStr (\$minorStr . \$ch)\n\
+:set pos (\$pos + 1)\n\
+} else={\n\
+:set readDigits false\n\
+}\n\
 }\n\
 :local minor [:tonum \$minorStr]\n\
 :if ([:typeof \$major] != \"num\" || [:typeof \$minor] != \"num\" || \$major < 7 || (\$major = 7 && \$minor < 19)) do={\n\
- :put \"Please update your router to the latest long term or stable RouterOS v7 firmware.\"\n\
- :error \"!!!Update required!!! Current version \$osVer is below 7.19!\"\n\
+:put \"Please update your router to the latest long term or stable RouterOS v7 firmware.\"\n\
+:error \"!!!Update required!!! Current version \$osVer is below 7.19!\"\n\
 }\n\
+}\n\
+{\n\
+ :local devMode \"\"\n\
+ :local schedAllowed true\n\
+ :local hsAllowed true\n\
+ :local pendUpd \"\"\n\
+ :do { :set devMode [:tostr [/system device-mode get mode]] } on-error={}\n\
+ :do { :set schedAllowed [/system device-mode get scheduler] } on-error={}\n\
+ :do { :set hsAllowed [/system device-mode get hotspot] } on-error={}\n\
+ :do { :set pendUpd [:tostr [/system device-mode get update]] } on-error={}\n\
+ :if ((\$devMode != \"\" && \$devMode != \"advanced\" && \$devMode != \"enterprise\") || (\$schedAllowed = false) || (\$hsAllowed = false)) do={\n\
+  :put \"\\n===============================================================================================\"\n\
+  :put \"                         ATTENTION: DEVICE-MODE RESTRICTION DETECTED!\"\n\
+  :put \"===============================================================================================\"\n\
+  :put (\"  Current device-mode : \" . \$devMode . \" (scheduler=\" . [:tostr \$schedAllowed] . \", hotspot=\" . [:tostr \$hsAllowed] . \")\")\n\
+  :put \"  RouterOS blocks /system/scheduler (and Hotspot) in 'home'/'basic' mode unless 'advanced' is active.\"\n\
+  :if ([:len \$pendUpd] > 0) do={\n\
+   :put (\"\\n  Pending device-mode update is already active: \" . \$pendUpd)\n\
+  } else={\n\
+   :local ansMode \"\"\n\
+   :while (\$ansMode != \"yes\" && \$ansMode != \"no\") do={\n\
+    :put \"\\n  Initiate switch to 'advanced' device-mode now (10m confirmation window)\? (yes/no):\"\n\
+    :set ansMode [/terminal ask]\n\
+    :if (\$ansMode != \"yes\" && \$ansMode != \"no\") do={\n\
+     :put \"  Error: Please answer 'yes' or 'no'!\"\n\
+    }\n\
+   }\n\
+   :if (\$ansMode = \"no\") do={\n\
+    :error \"Aborted: Switch device-mode to 'advanced' (/system/device-mode/update mode=advanced) before running wizard.\"\n\
+   }\n\
+   :local updOk false\n\
+   :do {\n\
+    /system device-mode update mode=advanced activation-timeout=10m\n\
+    :set updOk true\n\
+   } on-error={}\n\
+   :if (!\$updOk) do={\n\
+    :do {\n\
+     /system device-mode update mode=enterprise activation-timeout=10m\n\
+     :set updOk true\n\
+    } on-error={}\n\
+   }\n\
+   :if (!\$updOk) do={\n\
+    :put \"\\n  Could not start device-mode update automatically (check '/system/device-mode/print' for attempt-count).\"\n\
+    :error \"Run '/system/device-mode/update mode=advanced' manually, physically power-cycle/press button, then re-run wizard.\"\n\
+   }\n\
+  }\n\
+  :put \"\\n  ACTION REQUIRED TO CONFIRM DEVICE-MODE CHANGE (WITHIN 10 MINUTES):\"\n\
+  :put \"    1. Physically press the router's MODE / RESET button once,\"\n\
+  :put \"       OR unplug the power cable (PoE/DC) and plug it back in (cold power-cycle).\"\n\
+  :put \"    IMPORTANT: A software '/system reboot' WILL CANCEL the device-mode change — do NOT use software reboot!\"\n\
+  :put \"    2. Wait for the router to boot up, reconnect via Winbox, and run:\"\n\
+  :put \"       /system/script/run script-setup\"\n\
+  :put \"===============================================================================================\"\n\
+  :error \"Waiting for physical confirmation (button press or power-cycle) to activate 'advanced' device-mode.\"\n\
+ }\n\
 }\n\
 :local UserConfig [:toarray \"\"]\n\
 :local adminMode \"update_user\"\n\
@@ -1360,8 +1415,10 @@ on-event=\"/system script run isp_beep_check\"\n\
 /system clock set time-zone-name=Europe/Kyiv\n\
 /system ntp client set enabled=yes\n\
 :do {\n\
-/system ntp client servers add address=162.159.200.1\n\
-/system ntp client servers add address=109.110.82.19\n\
+/system ntp client servers add address=0.pool.ntp.org\n\
+/system ntp client servers add address=1.pool.ntp.org\n\
+/system ntp client servers add address=2.pool.ntp.org\n\
+/system ntp client servers add address=3.pool.ntp.org\n\
 } on-error={}\n\
 :do {/ip neighbor discovery-settings set discover-interface-list=!WAN} on-error={}\n\
 :put \"[11/12] Configuring Tools -> Graphing (RAM-only Monitoring)...\"\n\
