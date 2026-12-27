@@ -163,7 +163,7 @@ If enabled during setup, open **Tools -> Graphing** (`Resource Graphs` and `Inte
 
 ### 4. Hardware LED Blink Codes (`user-led` via `/blink`)
 
-If your MikroTik model has a programmable `user-led` (`USR` indicator):
+If your MikroTik model has a programmable `user-led` (`USR/ACT` indicator):
 
 * **Solid ON:** All ISPs are online.
 * **1..4 blinks:** Corresponding `WAN1..WAN4` is down.
